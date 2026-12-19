@@ -1,5 +1,6 @@
 package com.ganhaoton.lucine.network;
 
+import com.ganhaoton.lucine.Debug;
 import com.ganhaoton.lucine.Lucine;
 import com.ganhaoton.lucine.client.ClientHandler;
 import com.ganhaoton.lucine.data.DataManager;
@@ -11,6 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.loading.FMLLoader;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
@@ -96,6 +98,32 @@ public final class ModPayloads {
         }
     }
 
+    /** S→C：服务端下发全部对话列表文件。文件名与内容成对传输。 */
+    public record ServerChatListsPayload(List<String> names, List<String> contents) implements CustomPacketPayload {
+        public static final Type<ServerChatListsPayload> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(Lucine.MODID, "server_chatlists"));
+        public static final StreamCodec<RegistryFriendlyByteBuf, ServerChatListsPayload> CODEC =
+                new StreamCodec<>() {
+                    private final StreamCodec<RegistryFriendlyByteBuf, List<String>> inner = stringListCodec();
+
+                    @Override
+                    public ServerChatListsPayload decode(RegistryFriendlyByteBuf buf) {
+                        return new ServerChatListsPayload(inner.decode(buf), inner.decode(buf));
+                    }
+
+                    @Override
+                    public void encode(RegistryFriendlyByteBuf buf, ServerChatListsPayload value) {
+                        inner.encode(buf, value.names());
+                        inner.encode(buf, value.contents());
+                    }
+                };
+
+        @Override
+        public Type<ServerChatListsPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** C→S：客户端上传勾选的对话列表文件。文件名与内容成对传输。 */
     public record UploadPayload(List<String> names, List<String> contents) implements CustomPacketPayload {
         public static final Type<UploadPayload> TYPE =
@@ -122,6 +150,34 @@ public final class ModPayloads {
         }
     }
 
+    /** 服务端下发自己的全部 chatlist 文件；按累计大小分片，避免单包超限。 */
+    public static void sendChatListsTo(net.minecraft.server.level.ServerPlayer player) {
+        List<java.util.Map.Entry<String, String>> files = DataManager.INSTANCE.serverChatListFiles();
+        if (files.isEmpty()) return;
+        List<String> names = new ArrayList<>();
+        List<String> contents = new ArrayList<>();
+        int bytes = 0;
+        final int BATCH_LIMIT = 512 * 1024;
+        for (var entry : files) {
+            int size = entry.getKey().getBytes(StandardCharsets.UTF_8).length
+                    + entry.getValue().getBytes(StandardCharsets.UTF_8).length;
+            if (!names.isEmpty() && bytes + size > BATCH_LIMIT) {
+                PacketDistributor.sendToPlayer(player, new ServerChatListsPayload(names, contents));
+                names = new ArrayList<>();
+                contents = new ArrayList<>();
+                bytes = 0;
+            }
+            names.add(entry.getKey());
+            contents.add(entry.getValue());
+            bytes += size;
+        }
+        if (!names.isEmpty()) {
+            PacketDistributor.sendToPlayer(player, new ServerChatListsPayload(names, contents));
+        }
+        Debug.log("SYNC", "下发服务端对话列表 {} 个文件给 {}", files.size(),
+                player.getGameProfile().getName());
+    }
+
     @EventBusSubscriber(modid = Lucine.MODID, bus = EventBusSubscriber.Bus.MOD)
     public static final class Registration {
         private Registration() {
@@ -135,6 +191,9 @@ public final class ModPayloads {
             registrar.playToClient(SyncChatListIdsPayload.TYPE, SyncChatListIdsPayload.CODEC,
                     (payload, context) -> withClient(context,
                             () -> ClientHandler.onServerList(payload.ids())));
+            registrar.playToClient(ServerChatListsPayload.TYPE, ServerChatListsPayload.CODEC,
+                    (payload, context) -> withClient(context,
+                            () -> ClientHandler.onServerChatLists(payload.names(), payload.contents())));
             registrar.playToServer(UploadPayload.TYPE, UploadPayload.CODEC,
                     (payload, context) -> context.enqueueWork(() -> onUpload(context, payload)));
         }
@@ -152,6 +211,8 @@ public final class ModPayloads {
             int count = DataManager.INSTANCE.acceptUploads(files);
             net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(player,
                     new SyncChatListIdsPayload(new ArrayList<>(DataManager.INSTANCE.chatLists().keySet())));
+            // 上传后服务端列表已变，回灌全部文件给该玩家，保证本地与服务端一致
+            sendChatListsTo(player);
             Lucine.LOGGER.info("玩家 {} 上传了 {} 个对话列表文件",
                     player.getGameProfile().getName(), count);
         }

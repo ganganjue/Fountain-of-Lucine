@@ -168,10 +168,12 @@ public final class LucineCommand {
     private static int reload(CommandContext<CommandSourceStack> ctx) {
         DataManager.INSTANCE.load();
         ListenToMeBridge.refresh();
-        ctx.getSource().getServer().getPlayerList().getPlayers().forEach(player ->
-                PacketDistributor.sendToPlayer(player, new ModPayloads.SyncChatListIdsPayload(
-                        new ArrayList<>(DataManager.INSTANCE.chatLists().keySet()))));
-        ctx.getSource().sendSuccess(() -> Component.literal("露景泉数据已重载。"), false);
+        ctx.getSource().getServer().getPlayerList().getPlayers().forEach(player -> {
+            PacketDistributor.sendToPlayer(player, new ModPayloads.SyncChatListIdsPayload(
+                    new ArrayList<>(DataManager.INSTANCE.chatLists().keySet())));
+            ModPayloads.sendChatListsTo(player);
+        });
+        ctx.getSource().sendSuccess(() -> Component.literal("露景泉数据已重载，已同步给所有在线玩家。"), false);
         return 1;
     }
 

@@ -270,6 +270,43 @@ public final class DataManager {
         }
     }
 
+    /** 读取服务端自己的全部 chatlist 文件，供下发客户端。 */
+    public List<Map.Entry<String, String>> serverChatListFiles() {
+        List<Map.Entry<String, String>> files = new ArrayList<>();
+        try (Stream<Path> stream = Files.list(chatListDir())) {
+            stream.filter(p -> p.toString().endsWith(".json")).sorted().forEach(path -> {
+                try {
+                    files.add(Map.entry(path.getFileName().toString(),
+                            Files.readString(path, StandardCharsets.UTF_8)));
+                } catch (IOException e) {
+                    Lucine.LOGGER.error("读取待下发对话列表失败: {}", path, e);
+                }
+            });
+        } catch (IOException e) {
+            Lucine.LOGGER.error("扫描待下发对话列表失败", e);
+        }
+        return files;
+    }
+
+    /** 客户端接收服务端下发的对话列表：服务端为准覆盖同名、补齐缺失；本地独有文件保留。 */
+    public int applyServerChatLists(List<String> names, List<String> contents) {
+        int count = 0;
+        for (int i = 0; i < names.size() && i < contents.size(); i++) {
+            String name = names.get(i);
+            if (name == null || !name.endsWith(".json") || name.contains("..")
+                    || name.contains("/") || name.contains("\\")) continue;
+            try {
+                Path target = chatListDir().resolve(name);
+                Files.createDirectories(target.getParent());
+                Files.writeString(target, contents.get(i), StandardCharsets.UTF_8);
+                count++;
+            } catch (IOException e) {
+                Lucine.LOGGER.error("保存服务端对话列表失败: {}", name, e);
+            }
+        }
+        return count;
+    }
+
     public List<String> serverList(String serverKey) {
         Path file = serverDir().resolve(sha256(serverKey) + ".json");
         if (!Files.isRegularFile(file)) return new ArrayList<>();
