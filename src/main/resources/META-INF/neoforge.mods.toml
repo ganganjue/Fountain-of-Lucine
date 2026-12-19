@@ -1,0 +1,34 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+authors="ganhaoton"
+description='''
+露景泉 / Fountain of Lucine。基于「听我说」提供的 API，玩家向绑定坐标的方块掷出指定物品即可触发对话与成就。本模组只负责触发层，对话显示、成就 HUD 与移动锁定由「听我说」提供。
+'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# 听我说：软依赖，缺失时本模组照常加载（触发层静默降级）
+[[dependencies.${mod_id}]]
+    modId="listentome"
+    type="optional"
+    versionRange="[1.1.0,)"
+    ordering="AFTER"
+    side="BOTH"

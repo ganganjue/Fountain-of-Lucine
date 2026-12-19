@@ -1,0 +1,35 @@
+{
+  "ver": "1.0.0",
+  "title": "露景泉示例对话列表",
+  "Content": [
+    {
+      "item": ["minecraft:apple", "minecraft:golden_apple"],
+      "Dialog": [
+        {
+          "page": 1,
+          "title": ["system", "#E6C875"],
+          "text": ["你掷出了苹果。", "#FFFFFF"]
+        },
+        {
+          "page": 2,
+          "title": ["system", "#E6C875"],
+          "text": ["露景泉回应了你。", "#FFFFFF"]
+        }
+      ]
+    },
+    {
+      "item": ["minecraft:bread"],
+      "Dialog": [
+        {
+          "page": 1,
+          "title": ["$playername$", "#E6C875"],
+          "text": ["这啥玩意？", "#FFFFFF"]
+        }
+      ]
+    }
+  ],
+  "achievement": {
+    "id": "listentome:debug",
+    "title": ["hello world", "#000000"]
+  }
+}
